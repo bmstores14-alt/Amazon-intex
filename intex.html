@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Amazon Special Offers - Admin Panel</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f5fff5; color: #333; }
+    header { background: #1ea21e; color: #fff; padding: 15px; text-align: center; }
+    .container { padding: 20px; max-width: 600px; margin: auto; }
+    .card { background: #fff; padding: 15px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 0 8px rgba(0,0,0,0.1); }
+    input, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 5px; border: 1px solid #ccc; }
+    button { background: #1ea21e; color: #fff; font-weight: bold; cursor: pointer; }
+    button:hover { background: #148a14; }
+    .logout { background: red; }
+    .list { margin-top: 20px; }
+    .item { background: #fff; padding: 10px; margin-bottom: 10px; border-radius: 8px; box-shadow: 0 0 5px rgba(0,0,0,0.1); }
+    .actions button { margin: 3px 0; }
+    h2 { color: #1ea21e; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Admin Panel - Amazon Special Offers</h1>
+  </header>
+
+  <div class="container" id="loginDiv">
+    <div class="card">
+      <h2>Admin Login</h2>
+      <input type="email" id="adminEmail" placeholder="Email" required>
+      <input type="password" id="adminPassword" placeholder="Password" required>
+      <button onclick="login()">Login</button>
+    </div>
+  </div>
+
+  <div class="container" id="adminDiv" style="display:none;">
+    <button class="logout" onclick="logout()">Logout</button>
+
+    <div class="card">
+      <h2>Add / Edit Product</h2>
+      <input type="text" id="productName" placeholder="Product Name">
+      <input type="text" id="productImage" placeholder="Product Image URL">
+      <input type="text" id="productPrice" placeholder="Price (e.g., ₹999)">
+      <input type="text" id="productOptions" placeholder="Options (e.g., Size: L, Color: Red)">
+      <input type="text" id="productButtonText" placeholder="Button Label (e.g., Buy Now)">
+      <input type="text" id="productButtonUrl" placeholder="Button URL (Amazon link)">
+      <button onclick="addOrUpdateProduct()">Save Product</button>
+    </div>
+
+    <div class="card list" id="productList">
+      <h2>Products</h2>
+    </div>
+
+    <div class="card">
+      <h2>Add / Edit Slider</h2>
+      <input type="text" id="sliderImage" placeholder="Slider Image URL">
+      <input type="text" id="sliderUrl" placeholder="Redirect URL">
+      <button onclick="addOrUpdateSlider()">Save Slider</button>
+    </div>
+
+    <div class="card list" id="sliderList">
+      <h2>Sliders</h2>
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+    import { getDatabase, ref, push, set, onValue, update, remove } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+
+    const firebaseConfig = {
+  apiKey: "AIzaSyAp1SpmYnM618w4OmadTbVNgweILnIxljM",
+  authDomain: "special-f5218.firebaseapp.com",
+  databaseURL: "https://special-f5218-default-rtdb.firebaseio.com",
+  projectId: "special-f5218",
+  storageBucket: "special-f5218.firebasestorage.app",
+  messagingSenderId: "903012757165",
+  appId: "1:903012757165:web:d4c13264631e8bc6222024"
+};
+
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    let editProductId = null;
+    let editSliderId = null;
+
+    function login() {
+      const email = document.getElementById("adminEmail").value;
+      const password = document.getElementById("adminPassword").value;
+      signInWithEmailAndPassword(auth, email, password).catch(e => alert(e.message));
+    }
+    window.login = login;
+
+    function logout() {
+      signOut(auth);
+    }
+    window.logout = logout;
+
+    onAuthStateChanged(auth, user => {
+      if (user) {
+        document.getElementById("loginDiv").style.display = "none";
+        document.getElementById("adminDiv").style.display = "block";
+        loadProducts();
+        loadSliders();
+      } else {
+        document.getElementById("loginDiv").style.display = "block";
+        document.getElementById("adminDiv").style.display = "none";
+      }
+    });
+
+    function addOrUpdateProduct() {
+      const name = document.getElementById("productName").value;
+      const image = document.getElementById("productImage").value;
+      const price = document.getElementById("productPrice").value;
+      const options = document.getElementById("productOptions").value;
+      const buttonText = document.getElementById("productButtonText").value;
+      const buttonUrl = document.getElementById("productButtonUrl").value;
+
+      if (!name || !image || !buttonText || !buttonUrl) { alert("Fill all fields!"); return; }
+
+      const data = { name, image, price, options, buttonText, buttonUrl };
+
+      if (editProductId) {
+        update(ref(db, "products/" + editProductId), data);
+        editProductId = null;
+      } else {
+        const newRef = push(ref(db, "products"));
+        set(newRef, data);
+      }
+      document.querySelectorAll("#productName, #productImage, #productPrice, #productOptions, #productButtonText, #productButtonUrl").forEach(el => el.value = "");
+    }
+    window.addOrUpdateProduct = addOrUpdateProduct;
+
+    function loadProducts() {
+      onValue(ref(db, "products"), snapshot => {
+        const list = document.getElementById("productList");
+        list.innerHTML = "<h2>Products</h2>";
+        snapshot.forEach(child => {
+          const val = child.val();
+          list.innerHTML += `
+            <div class="item">
+              <b>${val.name}</b><br>
+              Price: ${val.price || '-'}<br>
+              Options: ${val.options || '-'}<br>
+              <div class="actions">
+                <button onclick="editProduct('${child.key}', '${val.name}', '${val.image}', '${val.price}', '${val.options}', '${val.buttonText}', '${val.buttonUrl}')">Edit</button>
+                <button onclick="deleteProduct('${child.key}')">Delete</button>
+              </div>
+            </div>`;
+        });
+      });
+    }
+
+    function editProduct(id, name, image, price, options, buttonText, buttonUrl) {
+      document.getElementById("productName").value = name;
+      document.getElementById("productImage").value = image;
+      document.getElementById("productPrice").value = price;
+      document.getElementById("productOptions").value = options;
+      document.getElementById("productButtonText").value = buttonText;
+      document.getElementById("productButtonUrl").value = buttonUrl;
+      editProductId = id;
+    }
+    window.editProduct = editProduct;
+
+    function deleteProduct(id) {
+      if (confirm("Delete this product?")) {
+        remove(ref(db, "products/" + id));
+      }
+    }
+    window.deleteProduct = deleteProduct;
+
+    function addOrUpdateSlider() {
+      const image = document.getElementById("sliderImage").value;
+      const url = document.getElementById("sliderUrl").value;
+      if (!image || !url) { alert("Fill all fields!"); return; }
+
+      const data = { image, url };
+
+      if (editSliderId) {
+        update(ref(db, "slider/" + editSliderId), data);
+        editSliderId = null;
+      } else {
+        const newRef = push(ref(db, "slider"));
+        set(newRef, data);
+      }
+      document.getElementById("sliderImage").value = "";
+      document.getElementById("sliderUrl").value = "";
+    }
+    window.addOrUpdateSlider = addOrUpdateSlider;
+
+    function loadSliders() {
+      onValue(ref(db, "slider"), snapshot => {
+        const list = document.getElementById("sliderList");
+        list.innerHTML = "<h2>Sliders</h2>";
+        snapshot.forEach(child => {
+          const val = child.val();
+          list.innerHTML += `
+            <div class="item">
+              <img src="${val.image}" width="100"><br>
+              Link: ${val.url}<br>
+              <div class="actions">
+                <button onclick="editSlider('${child.key}', '${val.image}', '${val.url}')">Edit</button>
+                <button onclick="deleteSlider('${child.key}')">Delete</button>
+              </div>
+            </div>`;
+        });
+      });
+    }
+
+    function editSlider(id, image, url) {
+      document.getElementById("sliderImage").value = image;
+      document.getElementById("sliderUrl").value = url;
+      editSliderId = id;
+    }
+    window.editSlider = editSlider;
+
+    function deleteSlider(id) {
+      if (confirm("Delete this slider?")) {
+        remove(ref(db, "slider/" + id));
+      }
+    }
+    window.deleteSlider = deleteSlider;
+  </script>
+</body>
+</html>
